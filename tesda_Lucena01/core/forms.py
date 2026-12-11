@@ -201,24 +201,16 @@ class TrainingCenterForm(StyledMixin, forms.ModelForm):
 
 
 class BatchForm(StyledMixin, forms.ModelForm):
-    days = forms.MultipleChoiceField(
-        label="Training days",
-        choices=Batch.DAY_CHOICES,
-        widget=forms.CheckboxSelectMultiple,
-        initial=Batch.DEFAULT_DAYS.split(","),
-        help_text="Days of the week the class meets.",
-    )
-
     class Meta:
         model = Batch
         fields = [
-            "course", "center", "batch_no", "start_date", "end_date", "days",
+            "course", "center", "batch_no", "start_date", "end_date",
             "start_time", "end_time", "enrollment_deadline", "slots", "status",
         ]
         widgets = {
-            "start_date": forms.DateInput(attrs={"type": "date"}),
-            "end_date": forms.DateInput(attrs={"type": "date"}),
-            "enrollment_deadline": forms.DateInput(attrs={"type": "date"}),
+            "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "end_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "enrollment_deadline": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "start_time": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
             "end_time": forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
         }
@@ -232,15 +224,7 @@ class BatchForm(StyledMixin, forms.ModelForm):
         self.fields["center"].queryset = centers
         if user is not None and user.is_staff_role and not self.instance.pk and centers.count() == 1:
             self.initial.setdefault("center", centers.first().pk)
-        if self.instance.pk:
-            self.initial["days"] = self.instance.day_list
         self._style()
-
-    def clean_days(self):
-        chosen = set(self.cleaned_data["days"])
-        if not chosen:
-            raise ValidationError("Choose at least one training day.")
-        return ",".join(d for d in Batch.DAY_ORDER if d in chosen)
 
     def clean(self):
         data = super().clean()
@@ -260,7 +244,6 @@ class BatchForm(StyledMixin, forms.ModelForm):
                 f"{self.instance.taken_slots} applicants are already enrolled; slots cannot go below that.",
             )
         return data
-
 
 class EnrollmentForm(StyledMixin, forms.ModelForm):
     class Meta:

@@ -12,9 +12,9 @@ from django.utils import timezone
 
 
 class User(AbstractUser):
-    """Single user table. `role` separates applicants, staff and administrators.
+    """Single user table. role separates applicants, staff and administrators.
 
-    The *Superuser* is not a separate role value: it is any account with
+    The Superuser is not a separate role value: it is any account with
     ``is_superuser=True`` (created with ``createsuperuser``). Superusers are
     always stored with the Administrator role and can reach everything.
 
@@ -113,7 +113,7 @@ class User(AbstractUser):
         return ids
 
     def can_manage_account(self, other) -> bool:
-        """May this user open/edit/deactivate `other` in Users?
+        """May this user open/edit/deactivate other in Users?
 
         Superusers: everyone. Administrators: applicants and staff, plus their own profile.
         Everyone else: nobody.
@@ -267,26 +267,13 @@ class Batch(models.Model):
     #: statuses in which an applicant may still enroll (when slots remain)
     ENROLLABLE = (OPEN, UPCOMING)
 
-    DAY_CHOICES = [
-        ("Mon", "Monday"),
-        ("Tue", "Tuesday"),
-        ("Wed", "Wednesday"),
-        ("Thu", "Thursday"),
-        ("Fri", "Friday"),
-        ("Sat", "Saturday"),
-        ("Sun", "Sunday"),
-    ]
-    DAY_ORDER = [d for d, _ in DAY_CHOICES]
-    DEFAULT_DAYS = "Mon,Tue,Wed,Thu,Fri"
 
     course = models.ForeignKey(Course, on_delete=models.PROTECT, related_name="batches")
     center = models.ForeignKey(TrainingCenter, on_delete=models.PROTECT, related_name="batches")
     batch_no = models.CharField(max_length=30, unique=True)
     start_date = models.DateField()
     end_date = models.DateField()
-    days = models.CharField(
-        "training days", max_length=30, default=DEFAULT_DAYS, help_text="Days of the week the class meets."
-    )
+    
     start_time = models.TimeField(default=time(8, 0))
     end_time = models.TimeField(default=time(17, 0))
     #: human-readable "8:00 AM – 5:00 PM"; always regenerated from start/end time on save
@@ -334,14 +321,11 @@ class Batch(models.Model):
     def overlaps(self, other: "Batch") -> bool:
         """True when two batches would clash for one person.
 
-        They clash only if their date ranges intersect, they meet on at least one
-        common weekday, and the daily time ranges intersect.
+        They clash only if their date ranges intersect and the daily time ranges intersect.
         """
         if other.pk is not None and other.pk == self.pk:
             return True
         if self.start_date > other.end_date or other.start_date > self.end_date:
-            return False
-        if not set(self.day_list) & set(other.day_list):
             return False
         return self.start_time < other.end_time and other.start_time < self.end_time
 
@@ -403,16 +387,11 @@ class Batch(models.Model):
     def save(self, *args, **kwargs):
         self.schedule_time = f"{self._fmt_time(self.start_time)} – {self._fmt_time(self.end_time)}"
         old = None
-        if self.pk:
-            old = Batch.objects.filter(pk=self.pk).values(
-                "start_date", "end_date", "days", "start_time", "end_time", "center_id"
-            ).first()
         super().save(*args, **kwargs)
         self.sync_status()
         changed = old and (
             old["start_date"] != self.start_date
             or old["end_date"] != self.end_date
-            or old["days"] != self.days
             or old["start_time"] != self.start_time
             or old["end_time"] != self.end_time
             or old["center_id"] != self.center_id
